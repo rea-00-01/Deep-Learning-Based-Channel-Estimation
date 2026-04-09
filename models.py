@@ -3,17 +3,17 @@ from keras.layers import Convolution2D,Input,BatchNormalization,Conv2D,Activatio
 from keras.regularizers import l2
 from keras.layers import  Reshape,Dense,Flatten
 # from keras.layers.advanced_activations import LeakyReLU
-from keras.callbacks import ModelCheckpoint
+from keras.callbacks import ModelCheckpoint , EarlyStopping
 from keras.optimizers import SGD, Adam
 from scipy.io import loadmat
 import keras.backend as K
 # from keras.layers.advanced_activations import LeakyReLU
-from keras.callbacks import ModelCheckpoint
 from keras.optimizers import SGD, Adam
 import numpy as np
 import math
 from scipy import interpolate
 #from scipy.misc import imresize
+
 
 
 def psnr(target, ref):
@@ -28,8 +28,9 @@ def psnr(target, ref):
 
     return 20 * math.log10(255. / rmse)
 
-def interpolation(noisy , SNR , Number_of_pilot , interp)
-    noisy_image = np.zeros((40000,72,14,2))
+def interpolation(noisy , SNR , Number_of_pilot , interp):
+    num_samples = noisy.shape[0]
+    noisy_image = np.zeros((num_samples,72,14,2))
 
     noisy_image[:,:,:,0] = np.real(noisy)
     noisy_image[:,:,:,1] = np.imag(noisy)
@@ -52,9 +53,8 @@ def interpolation(noisy , SNR , Number_of_pilot , interp)
     c = [x%14 for x in idx]
 
 
-
-    interp_noisy = np.zeros((40000,72,14,2))
-
+    interp_noisy = np.zeros((num_samples,72,14,2))
+    
     for i in range(len(noisy)):
         z = [noisy_image[i,j,k,0] for j,k in zip(r,c)]
         if(interp == 'rbf'):
@@ -77,23 +77,21 @@ def interpolation(noisy , SNR , Number_of_pilot , interp)
             z_intp = interpolate.bisplev(range(72),range(14),tck)
             interp_noisy[i,:,:,1] = z_intp
 
-
-    interp_noisy = np.concatenate((interp_noisy[:,:,:,0], interp_noisy[:,:,:,1]), axis=0).reshape(80000, 72, 14, 1)
-   
-    
+    interp_noisy = np.concatenate((interp_noisy[:,:,:,0], interp_noisy[:,:,:,1]),axis=0).reshape(2*num_samples, 72, 14, 1)
+  
     return interp_noisy
 
 def SRCNN_model():
 
     input_shape = (72,14,1)
     x = Input(shape = input_shape)
-    c1 = Convolution2D( 64 , 9 , 9 , activation = 'relu', init = 'he_normal', border_mode='same')(x)
-    c2 = Convolution2D( 32 , 1 , 1 , activation = 'relu', init = 'he_normal', border_mode='same')(c1)
-    c3 = Convolution2D( 1 , 5 , 5 , init = 'he_normal', border_mode='same')(c2)
+    c1 = Conv2D(filters=64, kernel_size=(9,9), padding='same', kernel_initializer='he_normal', activation='relu')(x)
+    c2 = Conv2D(filters=32, kernel_size=(1,1), padding='same', kernel_initializer='he_normal', activation='relu')(c1)
+    c3 = Conv2D(filters=1, kernel_size=(5,5), padding='same', kernel_initializer='he_normal')(c2)
     #c4 = Input(shape = input_shape)(c3)
-    model = Model(input = x, output = c3)
+    model = Model(inputs = x, outputs = c3)
     ##compile
-    adam = Adam(lr=0.001, beta_1=0.9, beta_2=0.999, epsilon=1e-8) 
+    adam = Adam(lr=0.001, beta_1=0.9, beta_2=0.999, epsilon=1e-8)
     model.compile(optimizer=adam, loss='mean_squared_error', metrics=['mean_squared_error']) 
     return model
     
@@ -101,28 +99,33 @@ def SRCNN_train(train_data ,train_label, val_data , val_label , channel_model , 
     srcnn_model = SRCNN_model()
     print(srcnn_model.summary())
     
-    checkpoint = ModelCheckpoint("SRCNN_check.h5", monitor='val_loss', verbose=1, save_best_only=True,
+    checkpoint = ModelCheckpoint("SRCNN_check.weights.h5", monitor='val_loss', verbose=1, save_best_only=True,
                                  save_weights_only=False, mode='min')
-    callbacks_list = [checkpoint]
+    early_stop = EarlyStopping(monitor='val_loss', patience=5, restore_best_weights=True, verbose=1)
+    callbacks_list = [checkpoint, early_stop]
 
-    srcnn_model.fit(train_data, train_label, batch_size=128, validation_data=(val_data, val_label),
-                    callbacks=callbacks_list, shuffle=True, epochs= 300 , verbose=0)
+    history=srcnn_model.fit(train_data, train_label, batch_size=128, validation_data=(val_data, val_label),
+                    callbacks=callbacks_list, shuffle=True, epochs=50, verbose=1)
     
     #srcnn_model.save_weights("drive/codes/my_srcnn/SRCNN_SUI5_weights/SRCNN_48_12.h5")
-    srcnn_model.save_weights("SRCNN_" + channel_model +"_"+ str(num_pilots) + "_"  + str(SNR) + ".h5")
+    srcnn_model.save_weights("SRCNN_" + channel_model +"_"+ str(num_pilots) + "_"  + str(SNR) + ".weights.h5")
+
+    # Save loss 
+    np.save("srcnn_train_loss.npy", history.history['loss'])
+    np.save("srcnn_val_loss.npy", history.history['val_loss'])
    
 
 
 def SRCNN_predict(input_data , channel_model , num_pilots , SNR):
     srcnn_model = SRCNN_model()
-    srcnn_model.load_weights("SRCNN_" + channel_model +"_"+ str(num_pilots) + "_"  + str(SNR) + ".h5")
+    srcnn_model.load_weights("SRCNN_" + channel_model +"_"+ str(num_pilots) + "_"  + str(SNR) + ".weights.h5")
     predicted  = srcnn_model.predict(input_data)
     return predicted
 
   
 def DNCNN_model ():
   
-    inpt = Input(shape=(None,None,1))
+    inpt = Input(shape=(72,14,1))
     # 1st layer, Conv+relu
     x = Conv2D(filters=64, kernel_size=(3,3), strides=(1,1), padding='same')(inpt)
     x = Activation('relu')(x)
@@ -135,29 +138,39 @@ def DNCNN_model ():
     x = Conv2D(filters=1, kernel_size=(3,3), strides=(1,1), padding='same')(x)
     x = Subtract()([inpt, x])   # input - noise
     model = Model(inputs=inpt, outputs=x)
-    adam = Adam(lr=0.001, beta_1=0.9, beta_2=0.999, epsilon=1e-8) 
+    adam = Adam(lr=0.001, beta_1=0.9, beta_2=0.999, epsilon=1e-8)
     model.compile(optimizer=adam, loss='mean_squared_error', metrics=['mean_squared_error'])    
     return model
 
 def DNCNN_train(train_data ,train_label, val_data , val_label, channel_model , num_pilots , SNR ):
   
-  dncnn_model = DNCNN_model()
-  print(dncnn_model.summary())
+    dncnn_model = DNCNN_model()
+    print(dncnn_model.summary())
 
-  checkpoint = ModelCheckpoint("DNCNN_check.h5", monitor='val_loss', verbose=1, save_best_only=True,
-                               save_weights_only=False, mode='min')
-  callbacks_list = [checkpoint]
+    checkpoint = ModelCheckpoint("DNCNN_check.weights.h5", monitor='val_loss', verbose=1, save_best_only=True,
+                                save_weights_only=False, mode='min')
+    early_stop = EarlyStopping(monitor='val_loss', patience=5, restore_best_weights=True, verbose=1)
+    callbacks_list = [checkpoint, early_stop]
 
-  dncnn_model.fit(train_data, train_label, batch_size=128, validation_data=(val_data, val_label),
-                  callbacks=callbacks_list, shuffle=True, epochs= 200 , verbose=0)
-  dncnn_model.save_weights("DNCNN_" + channel_model +"_"+ str(num_pilots) + "_"  + str(SNR) + ".h5")
-  
+    history=dncnn_model.fit(train_data, train_label, batch_size=128, validation_data=(val_data, val_label),
+                    callbacks=callbacks_list, shuffle=True, epochs=50 , verbose=1)
+    dncnn_model.save_weights("DNCNN_" + channel_model +"_"+ str(num_pilots) + "_"  + str(SNR) + ".weights.h5")
+    
+    # Save loss
+    np.save("dncnn_train_loss.npy", history.history['loss'])
+    np.save("dncnn_val_loss.npy", history.history['val_loss'])
   
   
 def DNCNN_predict(input_data, channel_model , num_pilots , SNR):
   dncnn_model = DNCNN_model()
-  dncnn_model.load_weights("DNCNN_" + channel_model +"_"+ str(num_pilots) + "_"  + str(SNR) + ".h5")
+  dncnn_model.load_weights("DNCNN_" + channel_model +"_"+ str(num_pilots) + "_"  + str(SNR) + ".weights.h5")
   predicted  = dncnn_model.predict(input_data)
   return predicted
   
-  
+def MMSE_estimation(noisy, snr_db):
+    snr_linear = 10 ** (snr_db / 10)
+    signal_power = np.mean(np.abs(noisy) ** 2)
+    sigma2 = signal_power / snr_linear
+    weight = signal_power / (signal_power + sigma2)
+    #weight = E[|h|²] / (E[|h|²] + σ²) --- IGNORE ---
+    return weight * noisy
