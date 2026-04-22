@@ -5,7 +5,7 @@ from models import interpolation
 # ─── Config ───────────────────────────────────────────────────────────────────
 SNR              = 12
 Number_of_pilots = 48
-method           = "rbf"   # "rbf" or "spline"
+method           = "rbf"  
 # ──────────────────────────────────────────────────────────────────────────────
 
 print("Loading noisy dataset...", flush=True)

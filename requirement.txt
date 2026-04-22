@@ -1,0 +1,7 @@
+tensorflow==2.4.0
+keras
+numpy
+scipy
+matplotlib
+tqdm
+h5py

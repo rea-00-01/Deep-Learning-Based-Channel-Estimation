@@ -71,13 +71,7 @@ if __name__ == "__main__":
     else:
         raise ValueError(f"Unsupported SNR: {SNR}")
     
-    # Set seed for reproducibility
-    np.random.seed(42)
-    
-    # Shuffle the original data to match training splits
-    shuffle_idx = np.random.permutation(len(perfect))
-    noisy_input = noisy_input[shuffle_idx]
-    perfect = perfect[shuffle_idx]
+    N = len(perfect)
                       
     interp_file = f"interp_{method}_{Number_of_pilots}_{SNR}.npy"
     interp_noisy = np.load(interp_file)
@@ -87,28 +81,31 @@ if __name__ == "__main__":
     perfect_image[:,:,:,1] = np.imag(perfect)
     perfect_image = np.concatenate((perfect_image[:,:,:,0], perfect_image[:,:,:,1]), axis=0).reshape(2*len(perfect), 72, 14, 1)
     
-    idx_random = np.random.rand(len(perfect_image)) < 0.8  # 80% train 20% validation
-    val_data = interp_noisy[~idx_random]
-    val_label = perfect_image[~idx_random]
+    # Deterministic split (80% train, 20% validation) - use last 20% for validation
+    split = int(0.8 * N)
+    val_data = np.concatenate([interp_noisy[split:N], interp_noisy[N+split:]])
+    val_label = np.concatenate([perfect_image[split:N], perfect_image[N+split:]])
 
     start = time.time()
 
-    # MMSE estimation for baseline comparison
-    # Get validation indices in the original space: real indices (0:40000) in doubled space
-    val_indices_doubled = np.where(~idx_random)[0]  # Indices in doubled space that are validation
-    val_indices_original = val_indices_doubled[val_indices_doubled < len(perfect)]  # Keep only original indices
-    
-    mmse_output = MMSE_estimation(noisy_input[val_indices_original], SNR)
-    # Reshape MMSE output to match label format (complex to real+imag channels)
-    mmse_output = np.concatenate((np.real(mmse_output), np.imag(mmse_output)), axis=0).reshape(2*len(mmse_output), 72, 14, 1)
+    # MMSE on raw complex noisy — same 20% block
+    val_noisy_for_mmse = noisy_input[split:N]          # shape (n_val, 72, 14)
+    mmse_complex = MMSE_estimation(val_noisy_for_mmse, SNR)
+
+    # Now double it to match val_label shape
+    n_val = N - split
+    mmse_output = np.concatenate(
+        [np.real(mmse_complex), np.imag(mmse_complex)], axis=0
+    ).reshape(2 * n_val, 72, 14, 1)
+
+    # Ab shapes guaranteed match karenge:
+    # val_label  → (2*n_val, 72, 14, 1)
+    # mmse_output → (2*n_val, 72, 14, 1)  ✓
 
     ####### ------ prediction using SRCNN ------ #######
-    train_data = interp_noisy[idx_random,:,:,:]
-    srcnn_pred_train = SRCNN_predict(train_data, channel_model , Number_of_pilots , SNR)
     srcnn_pred_validation = SRCNN_predict(val_data, channel_model , Number_of_pilots , SNR)  
                             
     ####### ------ prediction using DNCNN (SRCNN output -> DNCNN)------ #######
-    dncnn_pred_train = DNCNN_predict(srcnn_pred_train, channel_model , Number_of_pilots , SNR)
     dncnn_pred_validation = DNCNN_predict(srcnn_pred_validation, channel_model , Number_of_pilots , SNR)
 
     end=time.time()

@@ -62,20 +62,14 @@ def interpolation(noisy , SNR , Number_of_pilot , interp):
             X , Y = np.meshgrid(range(72),range(14))
             z_intp = f(X, Y)
             interp_noisy[i,:,:,0] = z_intp.T
-        elif(interp == 'spline'):
-            tck = interpolate.bisplrep(np.array(r).astype(float), np.array(c).astype(float), z)
-            z_intp = interpolate.bisplev(range(72),range(14),tck)
-            interp_noisy[i,:,:,0] = z_intp
+    
         z = [noisy_image[i,j,k,1] for j,k in zip(r,c)]
         if(interp == 'rbf'):
             f = interpolate.Rbf(np.array(r).astype(float), np.array(c).astype(float), z,function='gaussian')
             X , Y = np.meshgrid(range(72),range(14))
             z_intp = f(X, Y)
             interp_noisy[i,:,:,1] = z_intp.T
-        elif(interp == 'spline'):
-            tck = interpolate.bisplrep(np.array(r).astype(float), np.array(c).astype(float), z)
-            z_intp = interpolate.bisplev(range(72),range(14),tck)
-            interp_noisy[i,:,:,1] = z_intp
+        
 
     interp_noisy = np.concatenate((interp_noisy[:,:,:,0], interp_noisy[:,:,:,1]),axis=0).reshape(2*num_samples, 72, 14, 1)
   
@@ -101,7 +95,7 @@ def SRCNN_train(train_data ,train_label, val_data , val_label , channel_model , 
     
     checkpoint = ModelCheckpoint("SRCNN_check.weights.h5", monitor='val_loss', verbose=1, save_best_only=True,
                                  save_weights_only=False, mode='min')
-    early_stop = EarlyStopping(monitor='val_loss', patience=5, restore_best_weights=True, verbose=1)
+    early_stop = EarlyStopping(monitor='val_loss', patience=7, restore_best_weights=True, verbose=1)
     callbacks_list = [checkpoint, early_stop]
 
     history=srcnn_model.fit(train_data, train_label, batch_size=128, validation_data=(val_data, val_label),
@@ -139,6 +133,8 @@ def DNCNN_model ():
     x = Subtract()([inpt, x])   # input - noise
     model = Model(inputs=inpt, outputs=x)
     adam = Adam(lr=0.001, beta_1=0.9, beta_2=0.999, epsilon=1e-8)
+
+
     model.compile(optimizer=adam, loss='mean_squared_error', metrics=['mean_squared_error'])    
     return model
 
@@ -149,7 +145,7 @@ def DNCNN_train(train_data ,train_label, val_data , val_label, channel_model , n
 
     checkpoint = ModelCheckpoint("DNCNN_check.weights.h5", monitor='val_loss', verbose=1, save_best_only=True,
                                 save_weights_only=False, mode='min')
-    early_stop = EarlyStopping(monitor='val_loss', patience=5, restore_best_weights=True, verbose=1)
+    early_stop = EarlyStopping(monitor='val_loss', patience=7, restore_best_weights=True, verbose=1)
     callbacks_list = [checkpoint, early_stop]
 
     history=dncnn_model.fit(train_data, train_label, batch_size=128, validation_data=(val_data, val_label),
