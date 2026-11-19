@@ -1,0 +1,7 @@
+date,phase,item,status,hypothesis,independent_var,dependent_var,controlled,result,interpretation,next_action
+2026-09-23,0,Reconstruct pipeline + audit paper/report/code,completed,n/a,n/a,n/a,n/a,Cascade NMSE 0.0146 (SRCNN) / 0.0125 (DnCNN) at VehA 48p 12dB vs interp ~0.059,Deep models beat RBF interpolation; MMSE comparison in report is not true MMSE,Lock split and baselines before ResNet
+2026-09-23,1,Fix evaluation protocol (split file; LS+RBF; rename/replace MMSE; drop F1/F2 as primary),pending,Fair baselines change conclusions about 'beating MMSE',Baseline definition,NMSE,Same data/split,,"",Implement split lock + LS+RBF first
+2026-09-23,1,Correct Phase-1 report contradictions,pending,n/a,n/a,n/a,n/a,Abstract SNR 22 vs body 12; 8/9 random vs 80/20; comb vs lattice; 64 vs 72 subcarriers,Report currently not reproducible from text alone,Edit report after code freeze
+2026-09-23,2,SRCNN + ResNet vs DnCNN,pending,ResNet restorer lowers NMSE vs DnCNN at equal data/split,Restorer architecture,NMSE/MSE/time/params,RBF input; 12dB; same split; MSE; Adam,,"",Design then implement after Phase 1
+2026-09-23,4,SRCNN + SE-ResNet vs ResNet,pending,SE attention helps on 72x14 channel images,SE block presence,NMSE + params,Same as R1,,"",Only after R1 is stable
+2026-09-23,3,Train 22dB net + cross-SNR,pending,12dB net degrades at high SNR (paper),Train SNR,NMSE vs test SNR,Architecture frozen,,"Need extra SNR data beyond 12/22 MATs",Generate or overlay AWGN on Perfect_H

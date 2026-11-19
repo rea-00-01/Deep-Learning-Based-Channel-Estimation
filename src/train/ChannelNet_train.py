@@ -10,7 +10,7 @@ from scipy.io import loadmat
 if __name__ == "__main__":
     # load datasets 
     channel_model = "VehA"
-    SNR = 12
+    SNR = 22
     Number_of_pilots = 48
     method= "rbf" 
     
@@ -45,7 +45,6 @@ if __name__ == "__main__":
     DNCNN_train(train_srcnn_out, train_label, val_srcnn_out, val_label, channel_model, Number_of_pilots, SNR)
   
     print("Training complete. Weights saved as: ")
-    print(f"  SRCNN_{channel_model}_{Number_of_pilots}_{SNR}.weights.h5")
     print(f"  DNCNN_{channel_model}_{Number_of_pilots}_{SNR}.weights.h5")
 
     
