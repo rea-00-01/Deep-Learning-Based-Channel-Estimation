@@ -244,3 +244,106 @@ def SERESNET_predict(input_data, channel_model, num_pilots, SNR):
     weight_path = os.path.join(WEIGHTS_SERESNET, f"SERESNET_{channel_model}_{num_pilots}_{SNR}.weights.h5")
     seresnet_model.load_weights(weight_path)
     return seresnet_model.predict(input_data)
+
+
+
+
+
+
+
+
+# ---------------- ResNet-G: ResNet body + global skip (noise subtraction) ----------------
+def RESNETG_model():
+    inpt = Input(shape=(72,14,1))
+    x = Conv2D(filters=64, kernel_size=(3,3), strides=(1,1), padding='same')(inpt)
+    x = Activation('relu')(x)
+
+    for i in range(9):
+        shortcut = x
+        x = Conv2D(filters=64, kernel_size=(3,3), strides=(1,1), padding='same')(x)
+        x = BatchNormalization(axis=-1, epsilon=1e-3)(x)
+        x = Activation('relu')(x)
+        x = Conv2D(filters=64, kernel_size=(3,3), strides=(1,1), padding='same')(x)
+        x = BatchNormalization(axis=-1, epsilon=1e-3)(x)
+        x = Add()([shortcut, x])
+        x = Activation('relu')(x)
+
+    x = Conv2D(filters=1, kernel_size=(3,3), strides=(1,1), padding='same')(x)  # predicts residual R
+    x = Subtract()([inpt, x])                                                   # output = input - R
+    model = Model(inputs=inpt, outputs=x)
+    adam = Adam(lr=0.001, beta_1=0.9, beta_2=0.999, epsilon=1e-8)
+    model.compile(optimizer=adam, loss='mean_squared_error', metrics=['mean_squared_error'])
+    return model
+
+
+def RESNETG_train(train_data, train_label, val_data, val_label, channel_model, num_pilots, SNR):
+    model = RESNETG_model()
+    print(model.summary())
+
+    weight_path = os.path.join(WEIGHTS_RESNET, f"RESNETG_{channel_model}_{num_pilots}_{SNR}.weights.h5")
+    checkpoint = ModelCheckpoint(weight_path, monitor='val_loss', verbose=1, save_best_only=True,
+                                 save_weights_only=True, mode='min')
+    early_stop = EarlyStopping(monitor='val_loss', patience=7, restore_best_weights=True, verbose=1)
+
+    history = model.fit(train_data, train_label, batch_size=128, validation_data=(val_data, val_label),
+                        callbacks=[checkpoint, early_stop], shuffle=True, epochs=50, verbose=1)
+    model.save_weights(weight_path)
+
+    np.save(os.path.join(FIG_LOSS_CURVES, f"resnetg_train_loss_{SNR}.npy"), history.history['loss'])
+    np.save(os.path.join(FIG_LOSS_CURVES, f"resnetg_val_loss_{SNR}.npy"), history.history['val_loss'])
+
+
+def RESNETG_predict(input_data, channel_model, num_pilots, SNR):
+    model = RESNETG_model()
+    weight_path = os.path.join(WEIGHTS_RESNET, f"RESNETG_{channel_model}_{num_pilots}_{SNR}.weights.h5")
+    model.load_weights(weight_path)
+    return model.predict(input_data)
+
+
+# ---------------- SE-ResNet-G: SE-ResNet body + global skip ----------------
+def SERESNETG_model():
+    inpt = Input(shape=(72,14,1))
+    x = Conv2D(filters=64, kernel_size=(3,3), strides=(1,1), padding='same')(inpt)
+    x = Activation('relu')(x)
+
+    for i in range(9):
+        shortcut = x
+        x = Conv2D(filters=64, kernel_size=(3,3), strides=(1,1), padding='same')(x)
+        x = BatchNormalization(axis=-1, epsilon=1e-3)(x)
+        x = Activation('relu')(x)
+        x = Conv2D(filters=64, kernel_size=(3,3), strides=(1,1), padding='same')(x)
+        x = BatchNormalization(axis=-1, epsilon=1e-3)(x)
+        x = se_block(x, filters=64, reduction=16)
+        x = Add()([shortcut, x])
+        x = Activation('relu')(x)
+
+    x = Conv2D(filters=1, kernel_size=(3,3), strides=(1,1), padding='same')(x)
+    x = Subtract()([inpt, x])
+    model = Model(inputs=inpt, outputs=x)
+    adam = Adam(lr=0.001, beta_1=0.9, beta_2=0.999, epsilon=1e-8)
+    model.compile(optimizer=adam, loss='mean_squared_error', metrics=['mean_squared_error'])
+    return model
+
+
+def SERESNETG_train(train_data, train_label, val_data, val_label, channel_model, num_pilots, SNR):
+    model = SERESNETG_model()
+    print(model.summary())
+
+    weight_path = os.path.join(WEIGHTS_SERESNET, f"SERESNETG_{channel_model}_{num_pilots}_{SNR}.weights.h5")
+    checkpoint = ModelCheckpoint(weight_path, monitor='val_loss', verbose=1, save_best_only=True,
+                                 save_weights_only=True, mode='min')
+    early_stop = EarlyStopping(monitor='val_loss', patience=7, restore_best_weights=True, verbose=1)
+
+    history = model.fit(train_data, train_label, batch_size=128, validation_data=(val_data, val_label),
+                        callbacks=[checkpoint, early_stop], shuffle=True, epochs=50, verbose=1)
+    model.save_weights(weight_path)
+
+    np.save(os.path.join(FIG_LOSS_CURVES, f"seresnetg_train_loss_{SNR}.npy"), history.history['loss'])
+    np.save(os.path.join(FIG_LOSS_CURVES, f"seresnetg_val_loss_{SNR}.npy"), history.history['val_loss'])
+
+
+def SERESNETG_predict(input_data, channel_model, num_pilots, SNR):
+    model = SERESNETG_model()
+    weight_path = os.path.join(WEIGHTS_SERESNET, f"SERESNETG_{channel_model}_{num_pilots}_{SNR}.weights.h5")
+    model.load_weights(weight_path)
+    return model.predict(input_data)

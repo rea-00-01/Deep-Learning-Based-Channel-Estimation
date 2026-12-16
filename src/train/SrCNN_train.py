@@ -7,7 +7,7 @@ from ..models import SRCNN_train
 
 if __name__ == "__main__":
     channel_model = "VehA"
-    SNR = 22
+    SNR = 12
     Number_of_pilots = 48
     method = "rbf"
 

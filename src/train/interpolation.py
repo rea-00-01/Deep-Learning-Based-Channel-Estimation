@@ -5,7 +5,7 @@ from scipy.io import loadmat
 import numpy as np
 from ..models import interpolation
 
-SNR              = 22         # change to 22 (or any future SNR) to generate that interpolated set
+SNR              = 12         # change to 22 (or any future SNR) to generate that interpolated set
 Number_of_pilots = 48
 method            = "rbf"
 
